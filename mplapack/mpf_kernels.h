@@ -514,6 +514,19 @@ static inline void subf(mpf_ptr r, mpf_srcptr u, mpf_srcptr v) {   /* mpf/sub.c 
        ediff == 0 the leading limbs differ by more than 1 after ordering; for ediff == 1 the
        "1 000 / 0 fff" pattern is absent) and the lowest kept limbs are nonzero; then GMP
        subtracts v, aligned with u's low end, over prec limbs and strips high zero limbs */
+    /* u may also have prec - 1 limbs (an addf result without carry): GMP's general case then
+       subtracts as if u had one more, zero, limb at its low end, provided u's own lowest limb is
+       nonzero; ux holds that extended copy, and the low-limb test below looks past its zero */
+    mp_limb_t ux[MPFK_MAX_LIMBS + 2];
+    const mp_limb_t *ulow = up;
+    if (usize == prec - 1 && ediff < prec && vsize + ediff >= prec && up[0] != 0
+        && prec - 1 >= MPFK_FAST_MIN && prec - 1 <= MPFK_FAST_MAX) {
+        ux[0] = 0;
+        copy_incr(ux + 1, up, usize);
+        up = ux;
+        usize = prec;
+        ulow = ux + 1;
+    }
     if (ediff < prec && usize >= prec && vsize + ediff >= prec
         && prec - 1 >= MPFK_FAST_MIN && prec - 1 <= MPFK_FAST_MAX) {
         const mp_limb_t *fu = up, *fv = vp;
@@ -539,7 +552,8 @@ static inline void subf(mpf_ptr r, mpf_srcptr u, mpf_srcptr v) {   /* mpf/sub.c 
         if (ok) {
             fu += fus - prec;
             fv += fvs + ediff - prec;
-            if (fu[0] != 0 && fv[0] != 0) {
+            const mp_limb_t fu0 = fu == ux ? ulow[0] : fu[0], fv0 = fv == ux ? ulow[0] : fv[0];
+            if (fu0 != 0 && fv0 != 0) {
                 rsize = 0;
 #define MPFK_SUB(P) rsize = sub_full<P + 1>(rp, fu, fv, ediff, &exp)
                 MPFK_DISPATCH(prec - 1, MPFK_SUB)
@@ -550,6 +564,10 @@ static inline void subf(mpf_ptr r, mpf_srcptr u, mpf_srcptr v) {   /* mpf/sub.c 
         }
     }
 
+    if (up == ux) {   /* the extension did not lead to the fast path: back to u as it is */
+        up = ulow;
+        usize = prec - 1;
+    }
     if (ediff <= 1) {
         if (ediff == 0) {
             while (up[usize - 1] == vp[vsize - 1]) {
