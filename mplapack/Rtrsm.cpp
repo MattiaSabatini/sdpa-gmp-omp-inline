@@ -29,6 +29,7 @@
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: right/lower/transpose shares row ranges of B among OpenMP threads; each element keeps its serial sequence of operations. See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-05, sdpa-gmp-omp-inline: the scaling by the reciprocal of the diagonal in the threaded branch calls the inline mpf kernels; same operations. See git log. */
 #include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 #ifdef _OPENMP
@@ -296,7 +297,7 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                         if (nounit) {
                             temp_t = one / a[(kk - 1) + (kk - 1) * lda];
                             for (mplapackint ii = i0; ii <= i1; ii = ii + 1) {
-                                b[(ii - 1) + (kk - 1) * ldb] = temp_t * b[(ii - 1) + (kk - 1) * ldb];
+                                mpfk::mulf(b[(ii - 1) + (kk - 1) * ldb].get_mpf_t(), temp_t.get_mpf_t(), b[(ii - 1) + (kk - 1) * ldb].get_mpf_t());
                             }
                         }
                         for (mplapackint jj = kk + 1; jj <= n; jj = jj + 1) {

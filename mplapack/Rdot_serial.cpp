@@ -28,7 +28,9 @@
  *
  */
 
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-05, sdpa-gmp-omp-inline: the multiply-add calls the inline mpf kernels of mpf_kernels.h; same operations. See git log. */
 #include <mpblas_gmp.h>
+#include "mpf_kernels.h"
 
 mpf_class Rdot_serial(mplapackint n, mpf_class *dx, mplapackint incx, mpf_class *dy, mplapackint incy);
 
@@ -48,8 +50,8 @@ mpf_class Rdot_serial(mplapackint n, mpf_class *dx, mplapackint incx, mpf_class 
         iy = (-n + 1) * incy;
 
     for (i = 0; i < n; i++) {
-        mpf_mul(templ, dx[ix].get_mpf_t(), dy[iy].get_mpf_t());
-        mpf_add(temp, temp, templ);
+        mpfk::mulf(templ, dx[ix].get_mpf_t(), dy[iy].get_mpf_t());
+        mpfk::addf(temp, temp, templ);
         ix += incx;
         iy += incy;
     }

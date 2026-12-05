@@ -32,7 +32,9 @@
 Based on http://www.netlib.org/blas/daxpy.f
 */
 
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-05, sdpa-gmp-omp-inline: the product and the sum per element call the inline mpf kernels of mpf_kernels.h, with one scratch at the precision of dx instead of a temporary per element; same operations. See git log. */
 #include <mpblas_gmp.h>
+#include "mpf_kernels.h"
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -51,6 +53,15 @@ void Raxpy_omp(mplapackint n, mpf_class da, mpf_class *dx, mplapackint incx, mpf
     if (incy < 0)
         iy = (-n + 1) * incy;
 
+    // One scratch for the products, at the precision that temp = dx[i] gave them (that of
+    // dx); an element of another precision takes the original statements.
+    struct Scratch {
+        __mpf_struct s;
+        explicit Scratch(mp_bitcnt_t bits) { mpf_init2(&s, bits); }
+        ~Scratch() { mpf_clear(&s); }
+    } scratch(mpf_get_prec(dx[0].get_mpf_t()));
+    __mpf_struct &temp = scratch.s;
+
     if (incx == 1 && incy == 1) {
 #ifdef _OPENMP
 //#pragma omp parallel
@@ -60,16 +71,28 @@ void Raxpy_omp(mplapackint n, mpf_class da, mpf_class *dx, mplapackint incx, mpf
 //#pragma omp for
 #endif
             for (mplapackint i = 0; i < n; i++) {
-                mpf_class temp = dx[i];
-                temp *= da;
-                dy[i] += temp;
+                if (dx[i].get_mpf_t()->_mp_prec != temp._mp_prec) {   // temp = dx[i] takes dx[i]'s precision
+                    mpf_class t = dx[i];
+                    t *= da;
+                    dy[i] += t;
+                    continue;
+                }
+                mpfk::set(&temp, dx[i].get_mpf_t());
+                mpfk::mulf(&temp, &temp, da.get_mpf_t());
+                mpfk::addf(dy[i].get_mpf_t(), dy[i].get_mpf_t(), &temp);
             }
         }
     } else {
         for (mplapackint i = 0; i < n; i++) {
-            mpf_class temp = dx[ix];
-            temp *= da;
-            dy[iy] += temp;
+            if (dx[ix].get_mpf_t()->_mp_prec != temp._mp_prec) {
+                mpf_class t = dx[ix];
+                t *= da;
+                dy[iy] += t;
+            } else {
+                mpfk::set(&temp, dx[ix].get_mpf_t());
+                mpfk::mulf(&temp, &temp, da.get_mpf_t());
+                mpfk::addf(dy[iy].get_mpf_t(), dy[iy].get_mpf_t(), &temp);
+            }
             ix += incx;
             iy += incy;
         }

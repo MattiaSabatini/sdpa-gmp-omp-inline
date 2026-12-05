@@ -32,6 +32,7 @@
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: inner accumulate uses mpf_mul(templ, temp, A) directly, dropping one redundant mpf_set per flop. Bit-neutral: the dropped mpf_set was exact at equal precision. See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-04: enable the main-loop OpenMP pragma (it shipped commented out, leaving Rpotrf's trailing update and hence the whole Schur Cholesky serial on this fork). See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-05, sdpa-gmp-omp-inline: alpha * B(j, l) calls the inline mpf kernels; same operations. See git log. */
 #include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 #include "mplapack_omp_tuning.h"
@@ -70,8 +71,8 @@ void Rgemm_NT_omp(mplapackint m, mplapackint n, mplapackint k, mpf_class alpha, 
     for (j = 0; j < n; j++) {
         for (l = 0; l < k; l++) {
             if (B[j + l * ldb] != 0.0) {
-                temp = alpha;
-                temp *= B[j + l * ldb];
+                mpfk::set(temp.get_mpf_t(), alpha.get_mpf_t());
+                mpfk::mulf(temp.get_mpf_t(), temp.get_mpf_t(), B[j + l * ldb].get_mpf_t());
                 for (i = 0; i < m; i++) {
                     mpfk::mulf(templ.get_mpf_t(), temp.get_mpf_t(), A[i + l * lda].get_mpf_t());
                     mpfk::addf(C[i + j * ldc].get_mpf_t(), C[i + j * ldc].get_mpf_t(), templ.get_mpf_t());

@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-08-03: fatal eigensolver failure exits non-zero; rdpotf2_ returns on all paths. See git log. */
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-08-05: the sparse Schur Cholesky reports a non-positive pivot as FAILURE instead of silently zeroing it and returning success. See git log. */
 #include <sdpa_linear.h>
+#include "mplapack/mpf_kernels.h"
 #include <sdpa_dataset.h>
 /* Threading of the sparse Schur-complement Cholesky (see review/ in the recipe repo).
    cstdint for the 64-bit work counters -- the dE4 update count is ~3e9 and overflows
@@ -249,23 +250,29 @@ bool Lal::getInnerProduct(mpf_class &ret, SparseMatrix &aMat, DenseMatrix &bMat)
 #else
 #ifdef _OPENMP
 //#pragma omp parallel for
+        // The same operations as the original loop, which made a copy of sp_ele[index] (same
+        // precision, same limbs) and a temp = 0.0 for every element; temp, declared above at
+        // the default precision, is set to zero instead (mpf_set_d(temp, 0.0) sets the size
+        // and the exponent to zero).
         for (int index = 0; index < aMat.NonZeroCount; ++index) {
             int i = aMat.row_index[index];
             int j = aMat.column_index[index];
-            mpf_class value = aMat.sp_ele[index];
-            mpf_class temp = 0.0;
+            mpf_srcptr value = aMat.sp_ele[index].get_mpf_t();
+            mpf_ptr t = temp.get_mpf_t();
+            t->_mp_size = 0;
+            t->_mp_exp = 0;
 
             if (i == j) {
-                temp += value;
-                temp *= bMat.de_ele[i + bMat.nRow * j];
+                mpfk::addf(t, t, value);
+                mpfk::mulf(t, t, bMat.de_ele[i + bMat.nRow * j].get_mpf_t());
             } else {
-                temp += bMat.de_ele[i + bMat.nRow * j];
-                temp += bMat.de_ele[j + bMat.nRow * i];
-                temp *= value;
+                mpfk::addf(t, t, bMat.de_ele[i + bMat.nRow * j].get_mpf_t());
+                mpfk::addf(t, t, bMat.de_ele[j + bMat.nRow * i].get_mpf_t());
+                mpfk::mulf(t, t, value);
             }
 
 //#pragma omp critical
-            ret += temp;
+            mpfk::addf(ret.get_mpf_t(), ret.get_mpf_t(), t);
         }
 #else
         amari = aMat.NonZeroCount % 4;
@@ -2063,6 +2070,7 @@ bool Lal::getInvLowTriangularMatrix(DenseMatrix &retMat, DenseMatrix &aMat) {
            result is bit-identical to Rtrsm; it falls back to Rtrsm below its work gate and for
            any case but Left/Lower/NoTranspose. Deliberately NOT done by threading Rtrsm itself,
            which would also thread Rpotrf's and Rpotrf2's inner solves. See git log. */
+/* MODIFIED from upstream (GPLv2 2a notice), 2026-12-05, sdpa-gmp-omp-inline: the sparse case of Lal::getInnerProduct calls the inline mpf kernels of mplapack/mpf_kernels.h instead of building temporaries per element; same operations. See git log. */
         Rtrsm_omp("Left", "Lower", "NoTraspose", "NonUnitDiagonal", aMat.nRow, aMat.nCol, MONE, aMat.de_ele, aMat.nRow, retMat.de_ele, retMat.nRow);
         break;
     case DenseMatrix::COMPLETION:
