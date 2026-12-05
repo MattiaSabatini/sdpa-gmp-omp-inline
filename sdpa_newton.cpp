@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-07-31: Schur-complement (bMat) construction threaded. See git log. */
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-08-05: the dense Schur complement bMat is built in its LOWER TRIANGLE ONLY; the strict upper half was accumulated every iteration and never read. See git log. */
 #include "mplapack/mpf_kernels.h"
+#include "sdpa_calf3_unit.h"
 #include <sdpa_newton.h>
 #include <sdpa_parts.h>
 #include <vector>
@@ -1155,64 +1156,49 @@ void Newton::calF2(mpf_class &ret, DenseMatrix &F, DenseMatrix &G, DenseMatrix &
 
 void Newton::calF3(mpf_class &ret, DenseMatrix &F, DenseMatrix &G, DenseMatrix &X, DenseMatrix &invZ, SparseMatrix &Ai, SparseMatrix &Aj) {
     ret = 0.0;
+    mpf_class local_ret = 0.0;
+    mpf_class sum, plu;
 
-//#pragma omp parallel
-    {
-        mpf_class local_ret = 0.0;
-        mpf_class sum, value1, value2, plu;
+    for (int index1 = 0; index1 < Aj.NonZeroCount; ++index1) {
+        int alpha = Aj.row_index[index1];
+        int beta = Aj.column_index[index1];
+        const mpf_class &value1 = Aj.sp_ele[index1];
+        int k1 = 0;
+        const int u1 = unitCoef(value1.get_mpf_t(), &k1);
+        sum = 0.0;
 
-//#pragma omp for nowait
-        for (int index1 = 0; index1 < Aj.NonZeroCount; ++index1) {
-            int alpha = Aj.row_index[index1];
-            int beta = Aj.column_index[index1];
-            value1 = Aj.sp_ele[index1];
-            sum = 0.0;
-
-            for (int index2 = 0; index2 < Ai.NonZeroCount; ++index2) {
-                int gamma = Ai.row_index[index2];
-                int delta = Ai.column_index[index2];
-                value2 = Ai.sp_ele[index2];
-
-                mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[delta + invZ.nCol * beta].get_mpf_t());
-                mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[alpha + X.nCol * gamma].get_mpf_t());
-                mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
-
-                if (gamma != delta) {
-                    mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[gamma + invZ.nCol * beta].get_mpf_t());
-                    mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[alpha + X.nCol * delta].get_mpf_t());
-                    mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
-                }
+        for (int index2 = 0; index2 < Ai.NonZeroCount; ++index2) {
+            int gamma = Ai.row_index[index2];
+            int delta = Ai.column_index[index2];
+            const mpf_class &value2 = Ai.sp_ele[index2];
+            int k2 = 0;
+            const int u2 = unitCoef(value2.get_mpf_t(), &k2);
+            f3Term(sum, plu, value2, u2, k2, invZ.de_ele[delta + invZ.nCol * beta], X.de_ele[alpha + X.nCol * gamma]);
+            if (gamma != delta) {
+                f3Term(sum, plu, value2, u2, k2, invZ.de_ele[gamma + invZ.nCol * beta], X.de_ele[alpha + X.nCol * delta]);
             }
-
-            mpfk::mulf(plu.get_mpf_t(), value1.get_mpf_t(), sum.get_mpf_t());
-            mpfk::addf(local_ret.get_mpf_t(), local_ret.get_mpf_t(), plu.get_mpf_t());
-
-            if (alpha == beta) {
-                continue;
-            }
-
-            sum = 0.0;
-            for (int index2 = 0; index2 < Ai.NonZeroCount; ++index2) {
-                int gamma = Ai.row_index[index2];
-                int delta = Ai.column_index[index2];
-                value2 = Ai.sp_ele[index2];
-
-                mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[delta + invZ.nCol * alpha].get_mpf_t());
-                mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[beta + X.nCol * gamma].get_mpf_t());
-                mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
-
-                if (gamma != delta) {
-                    mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[gamma + invZ.nCol * alpha].get_mpf_t());
-                    mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[beta + X.nCol * delta].get_mpf_t());
-                    mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
-                }
-            }
-            mpfk::mulf(plu.get_mpf_t(), value1.get_mpf_t(), sum.get_mpf_t());
-            mpfk::addf(local_ret.get_mpf_t(), local_ret.get_mpf_t(), plu.get_mpf_t());
         }
-//#pragma omp critical
-        ret += local_ret;
+        f3Close(local_ret, plu, value1, u1, k1, sum);
+
+        if (alpha == beta) {
+            continue;
+        }
+
+        sum = 0.0;
+        for (int index2 = 0; index2 < Ai.NonZeroCount; ++index2) {
+            int gamma = Ai.row_index[index2];
+            int delta = Ai.column_index[index2];
+            const mpf_class &value2 = Ai.sp_ele[index2];
+            int k2 = 0;
+            const int u2 = unitCoef(value2.get_mpf_t(), &k2);
+            f3Term(sum, plu, value2, u2, k2, invZ.de_ele[delta + invZ.nCol * alpha], X.de_ele[beta + X.nCol * gamma]);
+            if (gamma != delta) {
+                f3Term(sum, plu, value2, u2, k2, invZ.de_ele[gamma + invZ.nCol * alpha], X.de_ele[beta + X.nCol * delta]);
+            }
+        }
+        f3Close(local_ret, plu, value1, u1, k1, sum);
     }
+    ret += local_ret;
 }
 
 void Newton::compute_bMat_dense_SDP(InputData &inputData, Solutions &currentPt, WorkVariables &work, ComputeTime &com) {
@@ -2131,6 +2117,7 @@ void Newton::Make_bMat(InputData &inputData, Solutions &currentPt, WorkVariables
            then hide a real difference. Off unless asked for. See git log and
            review/MAKE-BMAT-THREADING-PLAN.md. */
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-12-04, sdpa-gmp-omp-inline: calF3 calls the inline mpf kernels of mplapack/mpf_kernels.h, which return what mpf_mul and mpf_add return. See git log. */
+/* MODIFIED from upstream (GPLv2 2a notice), 2026-12-04, sdpa-gmp-omp-inline: calF3 builds the product by a +1 or -1 coefficient by copying limbs (sdpa_calf3_unit.h), exactly as mpf_mul would return it. See git log. */
         emit_bMat_stream();
     } else {
         // Keep this a FULL-matrix zero. Only the lower triangle is written below,
