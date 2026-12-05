@@ -6,7 +6,7 @@
    limbs on adversarial operands (near-equal exponents, runs of 0 and ~0 limbs, cancellation,
    zeros, both signs, every aliasing pattern), at several precisions.
    Build against the bundled GMP, from the top of the tree after make:
-     g++ -O2 -Implapack -Iexternal/i/GMP/include tests/mpf_kernels_check.cpp external/i/GMP/lib/libgmp.a -o mpf_kernels_check
+     g++ -O2 -march=native -Implapack -Iexternal/i/GMP/include tests/mpf_kernels_check.cpp external/i/GMP/lib/libgmp.a -o mpf_kernels_check
    usage: mpf_kernels_check [cases_per_precision] */
 #include "mpf_kernels.h"
 #include <cstdio>

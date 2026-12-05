@@ -177,6 +177,51 @@ static inline __attribute__((always_inline)) void mul_rows(mp_limb_t *r, const m
     }
 }
 
+#if defined(__x86_64__) && defined(__ADX__) && defined(__BMI2__)
+/* 5 x 5 limbs (256-bit precision) with mulx and two carry chains, adox for the low halves and
+   adcx for the high halves, one row at a time on a window of six limbs held in registers. The
+   window plus u * v[j] is below B^6, and the high half of a limb product is at most B - 2, so
+   neither chain carries out of the window. The product is the same integer as mul_rows<5>. */
+#define MPFK_ADX_ROW(VJ, W0, W1, W2, W3, W4, W5)                                                   \
+    do {                                                                                        \
+        mp_limb_t lo_, hi_, z_;                                                                 \
+        __asm__("xorl %k[z], %k[z]\n\t"                                                         \
+                "mulx 0(%[u]), %[lo], %[hi]\n\t"                                                \
+                "adox %[lo], %[w0]\n\t"                                                         \
+                "adcx %[hi], %[w1]\n\t"                                                         \
+                "mulx 8(%[u]), %[lo], %[hi]\n\t"                                                \
+                "adox %[lo], %[w1]\n\t"                                                         \
+                "adcx %[hi], %[w2]\n\t"                                                         \
+                "mulx 16(%[u]), %[lo], %[hi]\n\t"                                               \
+                "adox %[lo], %[w2]\n\t"                                                         \
+                "adcx %[hi], %[w3]\n\t"                                                         \
+                "mulx 24(%[u]), %[lo], %[hi]\n\t"                                               \
+                "adox %[lo], %[w3]\n\t"                                                         \
+                "adcx %[hi], %[w4]\n\t"                                                         \
+                "mulx 32(%[u]), %[lo], %[hi]\n\t"                                               \
+                "adox %[lo], %[w4]\n\t"                                                         \
+                "adcx %[hi], %[w5]\n\t"                                                         \
+                "adox %[z], %[w5]"                                                              \
+                : [w0] "+r"(W0), [w1] "+r"(W1), [w2] "+r"(W2), [w3] "+r"(W3), [w4] "+r"(W4),     \
+                  [w5] "+r"(W5), [lo] "=&r"(lo_), [hi] "=&r"(hi_), [z] "=&r"(z_)                 \
+                : [u] "r"(u), "d"(VJ)                                                           \
+                : "cc", "memory");                                                              \
+    } while (0)
+
+template <>
+inline __attribute__((always_inline)) void mul_rows<5>(mp_limb_t *r, const mp_limb_t *u, const mp_limb_t *v) {
+    mp_limb_t r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0;
+    MPFK_ADX_ROW(v[0], r0, r1, r2, r3, r4, r5);
+    MPFK_ADX_ROW(v[1], r1, r2, r3, r4, r5, r6);
+    MPFK_ADX_ROW(v[2], r2, r3, r4, r5, r6, r7);
+    MPFK_ADX_ROW(v[3], r3, r4, r5, r6, r7, r8);
+    MPFK_ADX_ROW(v[4], r4, r5, r6, r7, r8, r9);
+    r[0] = r0; r[1] = r1; r[2] = r2; r[3] = r3; r[4] = r4;
+    r[5] = r5; r[6] = r6; r[7] = r7; r[8] = r8; r[9] = r9;
+}
+#undef MPFK_ADX_ROW
+#endif
+
 /* mpf_mul's result when both operands have P limbs: the top P + 1 limbs of the product,
    which start one limb lower when the product's top limb is zero */
 template <int P>
