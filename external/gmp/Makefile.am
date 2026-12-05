@@ -1,4 +1,9 @@
 GMPVERSION=6.2.1
+# MODIFIED from upstream (GPLv2 2a notice), 2026-12-05, sdpa-gmp-omp-inline: GMP's configure
+# is run with a C11 compiler. GMP 6.2.1's compiler checks use old-style function declarations,
+# which GCC 15 rejects because it compiles C23 by default; configure then stops with "could
+# not find a working compiler". -std=gnu11 is accepted by GCC 4.7 and later and by clang.
+GMP_C_STD=-std=gnu11
 MAKEFLAGS =
 
 if IS_MACOS
@@ -39,8 +44,8 @@ work/$(PATCH_STAMP): work/$(EXTRACT_STAMP)
 work/$(CONFIGURE_STAMP): work/$(PATCH_STAMP)
 #https://gmplib.org/list-archives/gmp-bugs/2020-January/004718.html
 if IS_MINGW
-	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC_FOR_BUILD=x86_64-linux-gnu-gcc" "CC=$(CC) -D__USE_MINGW_ANSI_STDIO" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS) #; sed -i 's/#define HAVE_VSNPRINTF 1//g' config.h
-	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION) ; env "CC_FOR_BUILD=x86_64-linux-gnu-gcc" "CC=$(CC) -D__USE_MINGW_ANSI_STDIO" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS2) #; sed -i 's/#define HAVE_VSNPRINTF 1//g' config.h
+	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC_FOR_BUILD=x86_64-linux-gnu-gcc" "CC=$(CC) $(GMP_C_STD) -D__USE_MINGW_ANSI_STDIO" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS) #; sed -i 's/#define HAVE_VSNPRINTF 1//g' config.h
+	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION) ; env "CC_FOR_BUILD=x86_64-linux-gnu-gcc" "CC=$(CC) $(GMP_C_STD) -D__USE_MINGW_ANSI_STDIO" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS2) #; sed -i 's/#define HAVE_VSNPRINTF 1//g' config.h
 else
 #https://gmplib.org/list-archives/gmp-bugs/2014-September/003526.html
 if IS_INTELCC
@@ -50,11 +55,11 @@ else
 if IS_MACOS
 #https://gmplib.org/list-archives/gmp-bugs/2008-February/000930.html
 #https://gmplib.org/list-archives/gmp-bugs/2008-February/000928.html
-	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC=$(CC_CCACHE) gcc" "CXX=$(CXX_CCACHE) g++" ./configure $(CONFIGURE_ARGS)
-	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION)  ; env "CC=$(CC_CCACHE) gcc" "CXX=$(CXX_CCACHE) g++" ./configure $(CONFIGURE_ARGS2)
+	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC=$(CC_CCACHE) gcc $(GMP_C_STD)" "CXX=$(CXX_CCACHE) g++" ./configure $(CONFIGURE_ARGS)
+	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION)  ; env "CC=$(CC_CCACHE) gcc $(GMP_C_STD)" "CXX=$(CXX_CCACHE) g++" ./configure $(CONFIGURE_ARGS2)
 else
-	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC=$(CC)" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS)
-	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION) ; env "CC=$(CC)" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS2)
+	cd $(abs_builddir)/work/internal/gmp-$(GMPVERSION) ; env "CC=$(CC) $(GMP_C_STD)" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS)
+	cd $(abs_builddir)/work/install/gmp-$(GMPVERSION) ; env "CC=$(CC) $(GMP_C_STD)" "CXX=$(CXX)" "F77=$(F77)" "LDFLAGS=$(LDFLAGS)" "NM=$(NM)" "RANLIB=$(RANLIB)" ./configure $(CONFIGURE_ARGS2)
 endif
 endif
 endif
