@@ -28,8 +28,18 @@
 
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: right/lower/transpose shares row ranges of B among OpenMP threads; each element keeps its serial sequence of operations. See git log. */
 #include "mpf_kernels.h"
 #include <mpblas_gmp.h>
+#ifdef _OPENMP
+#include <omp.h>
+#else
+static inline int omp_get_max_threads() { return 1; }
+static inline int omp_get_num_threads() { return 1; }
+static inline int omp_get_thread_num() { return 0; }
+static inline int omp_in_parallel() { return 0; }
+#endif
+#include "mplapack_omp_tuning.h"
 
 void Rtrsm(const char *side, const char *uplo, const char *transa, const char *diag, mplapackint const m, mplapackint const n, mpf_class const alpha, mpf_class *a, mplapackint const lda, mpf_class *b, mplapackint const ldb) {
     //
@@ -272,25 +282,36 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                     }
                 }
             } else {
-                for (k = 1; k <= n; k = k + 1) {
-                    if (nounit) {
-                        temp = one / a[(k - 1) + (k - 1) * lda];
-                        for (i = 1; i <= m; i = i + 1) {
-                            b[(i - 1) + (k - 1) * ldb] = temp * b[(i - 1) + (k - 1) * ldb];
-                        }
-                    }
-                    for (j = k + 1; j <= n; j = j + 1) {
-                        if (a[(j - 1) + (k - 1) * lda] != zero) {
-                            temp = a[(j - 1) + (k - 1) * lda];
-                            for (i = 1; i <= m; i = i + 1) {
-                                mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), b[(i - 1) + (k - 1) * ldb].get_mpf_t());
-                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
+                // Row i of B is updated only from row i itself and from a, so contiguous row
+                // ranges are shared out; each element keeps its serial sequence of operations,
+                // and the result does not depend on the number of threads.
+                const double trsm_work = (double)m * (double)n * (double)n / 2.0;
+#pragma omp parallel if (trsm_work >= MPLAPACK_OMP_MIN_GEMM_WORK && m >= 2 && omp_get_max_threads() > 1 && !omp_in_parallel())
+                {
+                    mpf_class temp_t, scratch_t;
+                    const int nt = omp_get_num_threads(), tid = omp_get_thread_num();
+                    const mplapackint i0 = 1 + (mplapackint)((long long)m * tid / nt);
+                    const mplapackint i1 = (mplapackint)((long long)m * (tid + 1) / nt);
+                    for (mplapackint kk = 1; kk <= n; kk = kk + 1) {
+                        if (nounit) {
+                            temp_t = one / a[(kk - 1) + (kk - 1) * lda];
+                            for (mplapackint ii = i0; ii <= i1; ii = ii + 1) {
+                                b[(ii - 1) + (kk - 1) * ldb] = temp_t * b[(ii - 1) + (kk - 1) * ldb];
                             }
                         }
-                    }
-                    if (alpha != one) {
-                        for (i = 1; i <= m; i = i + 1) {
-                            b[(i - 1) + (k - 1) * ldb] = alpha * b[(i - 1) + (k - 1) * ldb];
+                        for (mplapackint jj = kk + 1; jj <= n; jj = jj + 1) {
+                            if (a[(jj - 1) + (kk - 1) * lda] != zero) {
+                                temp_t = a[(jj - 1) + (kk - 1) * lda];
+                                for (mplapackint ii = i0; ii <= i1; ii = ii + 1) {
+                                    mpfk::mulf(scratch_t.get_mpf_t(), temp_t.get_mpf_t(), b[(ii - 1) + (kk - 1) * ldb].get_mpf_t());
+                                    mpfk::subf(b[(ii - 1) + (jj - 1) * ldb].get_mpf_t(), b[(ii - 1) + (jj - 1) * ldb].get_mpf_t(), scratch_t.get_mpf_t());
+                                }
+                            }
+                        }
+                        if (alpha != one) {
+                            for (mplapackint ii = i0; ii <= i1; ii = ii + 1) {
+                                b[(ii - 1) + (kk - 1) * ldb] = alpha * b[(ii - 1) + (kk - 1) * ldb];
+                            }
                         }
                     }
                 }

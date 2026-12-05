@@ -28,8 +28,18 @@
 
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: lower/no-transpose shares the columns of C among OpenMP threads; each element keeps its serial sequence of operations. See git log. */
 #include "mpf_kernels.h"
 #include <mpblas_gmp.h>
+#ifdef _OPENMP
+#include <omp.h>
+#else
+static inline int omp_get_max_threads() { return 1; }
+static inline int omp_get_num_threads() { return 1; }
+static inline int omp_get_thread_num() { return 0; }
+static inline int omp_in_parallel() { return 0; }
+#endif
+#include "mplapack_omp_tuning.h"
 
 void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint const k, mpf_class const alpha, mpf_class *a, mplapackint const lda, mpf_class const beta, mpf_class *c, mplapackint const ldc) {
     //
@@ -160,22 +170,31 @@ void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint
                 }
             }
         } else {
-            for (j = 1; j <= n; j = j + 1) {
-                if (beta == zero) {
-                    for (i = j; i <= n; i = i + 1) {
-                        c[(i - 1) + (j - 1) * ldc] = zero;
+            // Column j of C is written by iteration j alone and every iteration reads only a,
+            // so the columns are shared out; each element keeps its serial sequence of
+            // operations, and the result does not depend on the number of threads.
+            const double syrk_work = (double)n * (double)n * (double)k / 2.0;
+#pragma omp parallel if (syrk_work >= MPLAPACK_OMP_MIN_GEMM_WORK && n >= MPLAPACK_OMP_MIN_GEMM_WIDTH && omp_get_max_threads() > 1 && !omp_in_parallel())
+            {
+                mpf_class temp_t, scratch_t;
+#pragma omp for schedule(dynamic, 1)
+                for (mplapackint jj = 1; jj <= n; jj = jj + 1) {
+                    if (beta == zero) {
+                        for (mplapackint ii = jj; ii <= n; ii = ii + 1) {
+                            c[(ii - 1) + (jj - 1) * ldc] = zero;
+                        }
+                    } else if (beta != one) {
+                        for (mplapackint ii = jj; ii <= n; ii = ii + 1) {
+                            c[(ii - 1) + (jj - 1) * ldc] = beta * c[(ii - 1) + (jj - 1) * ldc];
+                        }
                     }
-                } else if (beta != one) {
-                    for (i = j; i <= n; i = i + 1) {
-                        c[(i - 1) + (j - 1) * ldc] = beta * c[(i - 1) + (j - 1) * ldc];
-                    }
-                }
-                for (l = 1; l <= k; l = l + 1) {
-                    if (a[(j - 1) + (l - 1) * lda] != zero) {
-                        temp = alpha * a[(j - 1) + (l - 1) * lda];
-                        for (i = j; i <= n; i = i + 1) {
-                            mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), a[(i - 1) + (l - 1) * lda].get_mpf_t());
-                            mpfk::addf(c[(i - 1) + (j - 1) * ldc].get_mpf_t(), c[(i - 1) + (j - 1) * ldc].get_mpf_t(), product_scratch.get_mpf_t());
+                    for (mplapackint ll = 1; ll <= k; ll = ll + 1) {
+                        if (a[(jj - 1) + (ll - 1) * lda] != zero) {
+                            temp_t = alpha * a[(jj - 1) + (ll - 1) * lda];
+                            for (mplapackint ii = jj; ii <= n; ii = ii + 1) {
+                                mpfk::mulf(scratch_t.get_mpf_t(), temp_t.get_mpf_t(), a[(ii - 1) + (ll - 1) * lda].get_mpf_t());
+                                mpfk::addf(c[(ii - 1) + (jj - 1) * ldc].get_mpf_t(), c[(ii - 1) + (jj - 1) * ldc].get_mpf_t(), scratch_t.get_mpf_t());
+                            }
                         }
                     }
                 }
