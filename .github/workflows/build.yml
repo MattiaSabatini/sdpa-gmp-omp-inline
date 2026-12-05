@@ -1307,6 +1307,50 @@ jobs:
 # This is the method that found the iMlaenv block-size bug. ASan cannot see an
 # in-bounds uninitialised stack read; this can.
 # Verified 2026-08-04 on pi (gcc 13.3.0) on all three forks at their dev tips.
+      # MODIFIED from upstream (GPLv2 2a notice), 2026-12-05, sdpa-gmp-omp-inline: new step.
+      # The inline mpf kernels (mplapack/mpf_kernels.h) and the +1/-1 shortcut of calF3
+      # (sdpa_calf3_unit.h) are compared with GMP itself on adversarial operands. The kernel
+      # tests are built twice: with -march=native, which takes the mulx/adcx/adox product on a
+      # CPU with ADX and BMI2, and without it, which takes the portable loops.
+      - name: the inline mpf kernels return what GMP returns
+        if: matrix.openmp == 'yes'
+        run: |
+          set -euo pipefail
+          I="-Implapack -Iexternal/i/GMP/include"
+          L=external/i/GMP/lib
+          for arch in "-march=native" ""; do
+            g++ -O2 $arch $I tests/mpf_kernels_check.cpp $L/libgmp.a -o mpf_kernels_check
+            g++ -O2 $arch $I tests/mpf_sub_short_check.cpp $L/libgmp.a -o mpf_sub_short_check
+            for t in mpf_kernels_check mpf_sub_short_check; do
+              ./$t | tee $t.log
+              grep -q ' 0 different$' $t.log || { echo "FAIL: $t (${arch:-portable}) found a difference" >&2; exit 1; }
+            done
+          done
+          g++ -O2 -I. $I tests/calf3_unit_check.cpp $L/libgmpxx.a $L/libgmp.a -o calf3_unit_check
+          ./calf3_unit_check | tee calf3_unit_check.log
+          grep -q ' 0 different$' calf3_unit_check.log || { echo "FAIL: calf3_unit_check found a difference" >&2; exit 1; }
+      # MODIFIED from upstream (GPLv2 2a notice), 2026-12-05, sdpa-gmp-omp-inline: new step.
+      # The final states must be those of sdpa-gmp-omp bd0e73b, recorded on an Intel laptop
+      # (bench/repro/results/ref.tsv), at one and two threads.
+      - name: the final states equal those of sdpa-gmp-omp bd0e73b
+        if: matrix.openmp == 'yes'
+        run: |
+          set -euo pipefail
+          fail=0
+          for ref in control1:b93f779dbf901fb7 theta1:56c9ac1a5291e4ba truss5:22406529d2229078; do
+            p=${ref%%:*}; want=${ref#*:}
+            awk -v p="$p" -v d="$want" '$1 == p && $NF == d { f = 1 } END { exit !f }' bench/repro/results/ref.tsv \
+              || { echo "FAIL: $want is not the digest of $p in ref.tsv" >&2; exit 1; }
+            xz -dkf "SDPLIB/data/$p.dat-s.xz"
+            for t in 1 2; do
+              SDPA_STATE_DIGEST=1 OMP_NUM_THREADS=$t ./sdpa_gmp -ds "SDPLIB/data/$p.dat-s" -o ref.out -p param.sdpa >/dev/null 2>&1 || true
+              got=$(sed -n 's/^stateDigest  = \([0-9a-f]*\).*/\1/p' ref.out)
+              echo "$p, $t thread(s): $got, reference $want"
+              [ "$got" = "$want" ] || fail=1
+            done
+          done
+          [ "$fail" = 0 ] || { echo "FAIL: a final state differs from the reference" >&2; exit 1; }
+
   auto-var-init:
     runs-on: ubuntu-latest
     steps:
@@ -1547,6 +1591,22 @@ jobs:
           ./sdpa_gmp -ds example1.dat-s -o portable.result -p param.sdpa
           grep objValPrimal portable.result
           echo "portable build: $n compile lines carried the user flag, 0 carried -march=native"
+      # MODIFIED from upstream (GPLv2 2a notice), 2026-12-05, sdpa-gmp-omp-inline: new step.
+      # The portable build (no -march=native, so no mulx/adcx/adox product) must reach the
+      # same final states as sdpa-gmp-omp bd0e73b.
+      - name: the portable build reaches the reference final states
+        run: |
+          set -euo pipefail
+          fail=0
+          for ref in control1:b93f779dbf901fb7 theta1:56c9ac1a5291e4ba truss5:22406529d2229078; do
+            p=${ref%%:*}; want=${ref#*:}
+            xz -dkf "SDPLIB/data/$p.dat-s.xz"
+            SDPA_STATE_DIGEST=1 ./sdpa_gmp -ds "SDPLIB/data/$p.dat-s" -o ref.out -p param.sdpa >/dev/null 2>&1 || true
+            got=$(sed -n 's/^stateDigest  = \([0-9a-f]*\).*/\1/p' ref.out)
+            echo "$p, portable build: $got, reference $want"
+            [ "$got" = "$want" ] || fail=1
+          done
+          [ "$fail" = 0 ] || { echo "FAIL: a final state differs from the reference" >&2; exit 1; }
       - name: the DEFAULT build still carries -march=native (the default was not flipped)
         run: |
           set -e
