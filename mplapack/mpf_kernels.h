@@ -177,6 +177,25 @@ static inline __attribute__((always_inline)) void mul_rows(mp_limb_t *r, const m
     }
 }
 
+/* mpf_mul's result when both operands have P limbs: the top P + 1 limbs of the product,
+   which start one limb lower when the product's top limb is zero */
+template <int P>
+static inline __attribute__((always_inline)) void mul_full(mpf_ptr r, const mp_limb_t *up, const mp_limb_t *vp, mp_exp_t exp, bool negative) {
+    mp_limb_t t[2 * P];
+    mul_rows<P>(t, up, vp);
+    mp_limb_t *rd = r->_mp_d;
+    if (t[2 * P - 1] != 0) {
+#pragma GCC unroll 16
+        for (int i = 0; i <= P; ++i) rd[i] = t[P - 1 + i];
+        r->_mp_exp = exp;
+    } else {
+#pragma GCC unroll 16
+        for (int i = 0; i <= P; ++i) rd[i] = t[P - 2 + i];
+        r->_mp_exp = exp - 1;
+    }
+    r->_mp_size = negative ? -(P + 1) : (P + 1);
+}
+
 /* mpf_add's general case when both operands fill the precision: u has P limbs, v has P - ediff
    limbs aligned with u's low end (0 <= ediff < P).  Writes P limbs plus the carry limb. */
 template <int P>
@@ -285,15 +304,17 @@ static inline void mulf(mpf_ptr r, mpf_srcptr u, mpf_srcptr v) {   /* mpf/mul.c 
         r->_mp_exp = 0;
         return;
     }
-    rsize = usize + vsize;
     if (usize == prec && vsize == prec && prec >= MPFK_FAST_MIN && prec <= MPFK_FAST_MAX) {
-#define MPFK_MUL(P) mul_rows<P>(tp, up, vp)
+        /* both operands fill the precision: the result has prec + 1 limbs, taken from a fixed
+           place in the product (constant indices, so the limbs can stay in registers) */
+        const mp_exp_t exp = u->_mp_exp + v->_mp_exp;
+#define MPFK_MUL(P) mul_full<P>(r, up, vp, exp, sign_product < 0)
         MPFK_DISPATCH(prec, MPFK_MUL)
 #undef MPFK_MUL
-        cy_limb = tp[2 * prec - 1];
-    } else {
-        cy_limb = usize >= vsize ? mpn_mul(tp, up, usize, vp, vsize) : mpn_mul(tp, vp, vsize, up, usize);
+        return;
     }
+    rsize = usize + vsize;
+    cy_limb = usize >= vsize ? mpn_mul(tp, up, usize, vp, vsize) : mpn_mul(tp, vp, vsize, up, usize);
     adj = cy_limb == 0;
     rsize -= adj;
     prec++;
