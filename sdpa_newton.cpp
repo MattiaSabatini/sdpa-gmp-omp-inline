@@ -21,6 +21,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307 USA
 
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-07-31: Schur-complement (bMat) construction threaded. See git log. */
 /* MODIFIED from upstream (GPLv2 2a notice), 2026-08-05: the dense Schur complement bMat is built in its LOWER TRIANGLE ONLY; the strict upper half was accumulated every iteration and never read. See git log. */
+#include "mplapack/mpf_kernels.h"
 #include <sdpa_newton.h>
 #include <sdpa_parts.h>
 #include <vector>
@@ -1172,22 +1173,19 @@ void Newton::calF3(mpf_class &ret, DenseMatrix &F, DenseMatrix &G, DenseMatrix &
                 int delta = Ai.column_index[index2];
                 value2 = Ai.sp_ele[index2];
 
-                plu = value2;
-                plu *= invZ.de_ele[delta + invZ.nCol * beta];
-                plu *= X.de_ele[alpha + X.nCol * gamma];
-                sum += plu;
+                mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[delta + invZ.nCol * beta].get_mpf_t());
+                mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[alpha + X.nCol * gamma].get_mpf_t());
+                mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
 
                 if (gamma != delta) {
-                    plu = value2;
-                    plu *= invZ.de_ele[gamma + invZ.nCol * beta];
-                    plu *= X.de_ele[alpha + X.nCol * delta];
-                    sum += plu;
+                    mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[gamma + invZ.nCol * beta].get_mpf_t());
+                    mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[alpha + X.nCol * delta].get_mpf_t());
+                    mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
                 }
             }
 
-            plu = value1;
-            plu *= sum;
-            local_ret += plu;
+            mpfk::mulf(plu.get_mpf_t(), value1.get_mpf_t(), sum.get_mpf_t());
+            mpfk::addf(local_ret.get_mpf_t(), local_ret.get_mpf_t(), plu.get_mpf_t());
 
             if (alpha == beta) {
                 continue;
@@ -1199,21 +1197,18 @@ void Newton::calF3(mpf_class &ret, DenseMatrix &F, DenseMatrix &G, DenseMatrix &
                 int delta = Ai.column_index[index2];
                 value2 = Ai.sp_ele[index2];
 
-                plu = value2;
-                plu *= invZ.de_ele[delta + invZ.nCol * alpha];
-                plu *= X.de_ele[beta + X.nCol * gamma];
-                sum += plu;
+                mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[delta + invZ.nCol * alpha].get_mpf_t());
+                mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[beta + X.nCol * gamma].get_mpf_t());
+                mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
 
                 if (gamma != delta) {
-                    plu = value2;
-                    plu *= invZ.de_ele[gamma + invZ.nCol * alpha];
-                    plu *= X.de_ele[beta + X.nCol * delta];
-                    sum += plu;
+                    mpfk::mulf(plu.get_mpf_t(), value2.get_mpf_t(), invZ.de_ele[gamma + invZ.nCol * alpha].get_mpf_t());
+                    mpfk::mulf(plu.get_mpf_t(), plu.get_mpf_t(), X.de_ele[beta + X.nCol * delta].get_mpf_t());
+                    mpfk::addf(sum.get_mpf_t(), sum.get_mpf_t(), plu.get_mpf_t());
                 }
             }
-            plu = value1;
-            plu *= sum;
-            local_ret += plu;
+            mpfk::mulf(plu.get_mpf_t(), value1.get_mpf_t(), sum.get_mpf_t());
+            mpfk::addf(local_ret.get_mpf_t(), local_ret.get_mpf_t(), plu.get_mpf_t());
         }
 //#pragma omp critical
         ret += local_ret;
@@ -2135,6 +2130,7 @@ void Newton::Make_bMat(InputData &inputData, Solutions &currentPt, WorkVariables
            assembled matrices can round to the same factor, and "the factor matched" would
            then hide a real difference. Off unless asked for. See git log and
            review/MAKE-BMAT-THREADING-PLAN.md. */
+/* MODIFIED from upstream (GPLv2 2a notice), 2026-12-04, sdpa-gmp-omp-inline: calF3 calls the inline mpf kernels of mplapack/mpf_kernels.h, which return what mpf_mul and mpf_add return. See git log. */
         emit_bMat_stream();
     } else {
         // Keep this a FULL-matrix zero. Only the lower triangle is written below,

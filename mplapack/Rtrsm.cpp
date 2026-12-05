@@ -27,6 +27,8 @@
  */
 
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+#include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 
 void Rtrsm(const char *side, const char *uplo, const char *transa, const char *diag, mplapackint const m, mplapackint const n, mpf_class const alpha, mpf_class *a, mplapackint const lda, mpf_class *b, mplapackint const ldb) {
@@ -132,9 +134,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                                 b[(k - 1) + (j - 1) * ldb] = b[(k - 1) + (j - 1) * ldb] / a[(k - 1) + (k - 1) * lda];
                             }
                             for (i = 1; i <= k - 1; i = i + 1) {
-                                product_scratch = b[(k - 1) + (j - 1) * ldb];
-                                product_scratch *= a[(i - 1) + (k - 1) * lda];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), b[(k - 1) + (j - 1) * ldb].get_mpf_t(), a[(i - 1) + (k - 1) * lda].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }
@@ -152,9 +153,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                                 b[(k - 1) + (j - 1) * ldb] = b[(k - 1) + (j - 1) * ldb] / a[(k - 1) + (k - 1) * lda];
                             }
                             for (i = k + 1; i <= m; i = i + 1) {
-                                product_scratch = b[(k - 1) + (j - 1) * ldb];
-                                product_scratch *= a[(i - 1) + (k - 1) * lda];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), b[(k - 1) + (j - 1) * ldb].get_mpf_t(), a[(i - 1) + (k - 1) * lda].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }
@@ -169,9 +169,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                     for (i = 1; i <= m; i = i + 1) {
                         temp = alpha * b[(i - 1) + (j - 1) * ldb];
                         for (k = 1; k <= i - 1; k = k + 1) {
-                            product_scratch = a[(k - 1) + (i - 1) * lda];
-                            product_scratch *= b[(k - 1) + (j - 1) * ldb];
-                            temp -= product_scratch;
+                            mpfk::mulf(product_scratch.get_mpf_t(), a[(k - 1) + (i - 1) * lda].get_mpf_t(), b[(k - 1) + (j - 1) * ldb].get_mpf_t());
+                            mpfk::subf(temp.get_mpf_t(), temp.get_mpf_t(), product_scratch.get_mpf_t());
                         }
                         if (nounit) {
                             temp = temp / a[(i - 1) + (i - 1) * lda];
@@ -184,9 +183,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                     for (i = m; i >= 1; i = i - 1) {
                         temp = alpha * b[(i - 1) + (j - 1) * ldb];
                         for (k = i + 1; k <= m; k = k + 1) {
-                            product_scratch = a[(k - 1) + (i - 1) * lda];
-                            product_scratch *= b[(k - 1) + (j - 1) * ldb];
-                            temp -= product_scratch;
+                            mpfk::mulf(product_scratch.get_mpf_t(), a[(k - 1) + (i - 1) * lda].get_mpf_t(), b[(k - 1) + (j - 1) * ldb].get_mpf_t());
+                            mpfk::subf(temp.get_mpf_t(), temp.get_mpf_t(), product_scratch.get_mpf_t());
                         }
                         if (nounit) {
                             temp = temp / a[(i - 1) + (i - 1) * lda];
@@ -211,9 +209,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                     for (k = 1; k <= j - 1; k = k + 1) {
                         if (a[(k - 1) + (j - 1) * lda] != zero) {
                             for (i = 1; i <= m; i = i + 1) {
-                                product_scratch = a[(k - 1) + (j - 1) * lda];
-                                product_scratch *= b[(i - 1) + (k - 1) * ldb];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), a[(k - 1) + (j - 1) * lda].get_mpf_t(), b[(i - 1) + (k - 1) * ldb].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }
@@ -234,9 +231,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                     for (k = j + 1; k <= n; k = k + 1) {
                         if (a[(k - 1) + (j - 1) * lda] != zero) {
                             for (i = 1; i <= m; i = i + 1) {
-                                product_scratch = a[(k - 1) + (j - 1) * lda];
-                                product_scratch *= b[(i - 1) + (k - 1) * ldb];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), a[(k - 1) + (j - 1) * lda].get_mpf_t(), b[(i - 1) + (k - 1) * ldb].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }
@@ -264,9 +260,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                         if (a[(j - 1) + (k - 1) * lda] != zero) {
                             temp = a[(j - 1) + (k - 1) * lda];
                             for (i = 1; i <= m; i = i + 1) {
-                                product_scratch = temp;
-                                product_scratch *= b[(i - 1) + (k - 1) * ldb];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), b[(i - 1) + (k - 1) * ldb].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }
@@ -288,9 +283,8 @@ void Rtrsm(const char *side, const char *uplo, const char *transa, const char *d
                         if (a[(j - 1) + (k - 1) * lda] != zero) {
                             temp = a[(j - 1) + (k - 1) * lda];
                             for (i = 1; i <= m; i = i + 1) {
-                                product_scratch = temp;
-                                product_scratch *= b[(i - 1) + (k - 1) * ldb];
-                                b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                                mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), b[(i - 1) + (k - 1) * ldb].get_mpf_t());
+                                mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                             }
                         }
                     }

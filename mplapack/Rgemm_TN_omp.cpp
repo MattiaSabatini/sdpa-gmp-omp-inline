@@ -28,6 +28,8 @@
  *
  */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). If the commented-out private(i,j,l,temp) pragma below is re-enabled, product_scratch MUST be added to the private list or it becomes shared and racy. See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+#include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 
 void Rgemm_TN_omp(mplapackint m, mplapackint n, mplapackint k, mpf_class alpha, mpf_class *A, mplapackint lda, mpf_class *B, mplapackint ldb, mpf_class beta, mpf_class *C, mplapackint ldc) {
@@ -54,13 +56,11 @@ void Rgemm_TN_omp(mplapackint m, mplapackint n, mplapackint k, mpf_class alpha, 
         for (i = 0; i < m; i++) {
             temp = 0.0;
             for (l = 0; l < k; l++) {
-                product_scratch = A[l + i * lda];
-                product_scratch *= B[l + j * ldb];
-                temp += product_scratch;
+                mpfk::mulf(product_scratch.get_mpf_t(), A[l + i * lda].get_mpf_t(), B[l + j * ldb].get_mpf_t());
+                mpfk::addf(temp.get_mpf_t(), temp.get_mpf_t(), product_scratch.get_mpf_t());
             }
-            product_scratch = alpha;
-            product_scratch *= temp;
-            C[i + j * ldc] += product_scratch;
+            mpfk::mulf(product_scratch.get_mpf_t(), alpha.get_mpf_t(), temp.get_mpf_t());
+            mpfk::addf(C[i + j * ldc].get_mpf_t(), C[i + j * ldc].get_mpf_t(), product_scratch.get_mpf_t());
         }
     }
     return;

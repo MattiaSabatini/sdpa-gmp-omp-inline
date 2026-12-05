@@ -27,6 +27,8 @@
  */
 
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: per-flop gmpxx heap temporary (__gmp_temp = mpf_init2+mpf_clear) removed by accumulating through a function-scope product_scratch scratch. Bit-neutral only while every mpf_class shares one precision (verified: this fork has no explicit-precision construction). See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+#include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 
 void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint const k, mpf_class const alpha, mpf_class *a, mplapackint const lda, mpf_class const beta, mpf_class *c, mplapackint const ldc) {
@@ -151,9 +153,8 @@ void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint
                     if (a[(j - 1) + (l - 1) * lda] != zero) {
                         temp = alpha * a[(j - 1) + (l - 1) * lda];
                         for (i = 1; i <= j; i = i + 1) {
-                            product_scratch = temp;
-                            product_scratch *= a[(i - 1) + (l - 1) * lda];
-                            c[(i - 1) + (j - 1) * ldc] += product_scratch;
+                            mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), a[(i - 1) + (l - 1) * lda].get_mpf_t());
+                            mpfk::addf(c[(i - 1) + (j - 1) * ldc].get_mpf_t(), c[(i - 1) + (j - 1) * ldc].get_mpf_t(), product_scratch.get_mpf_t());
                         }
                     }
                 }
@@ -173,9 +174,8 @@ void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint
                     if (a[(j - 1) + (l - 1) * lda] != zero) {
                         temp = alpha * a[(j - 1) + (l - 1) * lda];
                         for (i = j; i <= n; i = i + 1) {
-                            product_scratch = temp;
-                            product_scratch *= a[(i - 1) + (l - 1) * lda];
-                            c[(i - 1) + (j - 1) * ldc] += product_scratch;
+                            mpfk::mulf(product_scratch.get_mpf_t(), temp.get_mpf_t(), a[(i - 1) + (l - 1) * lda].get_mpf_t());
+                            mpfk::addf(c[(i - 1) + (j - 1) * ldc].get_mpf_t(), c[(i - 1) + (j - 1) * ldc].get_mpf_t(), product_scratch.get_mpf_t());
                         }
                     }
                 }
@@ -190,9 +190,8 @@ void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint
                 for (i = 1; i <= j; i = i + 1) {
                     temp = zero;
                     for (l = 1; l <= k; l = l + 1) {
-                        product_scratch = a[(l - 1) + (i - 1) * lda];
-                        product_scratch *= a[(l - 1) + (j - 1) * lda];
-                        temp += product_scratch;
+                        mpfk::mulf(product_scratch.get_mpf_t(), a[(l - 1) + (i - 1) * lda].get_mpf_t(), a[(l - 1) + (j - 1) * lda].get_mpf_t());
+                        mpfk::addf(temp.get_mpf_t(), temp.get_mpf_t(), product_scratch.get_mpf_t());
                     }
                     if (beta == zero) {
                         c[(i - 1) + (j - 1) * ldc] = alpha * temp;
@@ -206,9 +205,8 @@ void Rsyrk(const char *uplo, const char *trans, mplapackint const n, mplapackint
                 for (i = j; i <= n; i = i + 1) {
                     temp = zero;
                     for (l = 1; l <= k; l = l + 1) {
-                        product_scratch = a[(l - 1) + (i - 1) * lda];
-                        product_scratch *= a[(l - 1) + (j - 1) * lda];
-                        temp += product_scratch;
+                        mpfk::mulf(product_scratch.get_mpf_t(), a[(l - 1) + (i - 1) * lda].get_mpf_t(), a[(l - 1) + (j - 1) * lda].get_mpf_t());
+                        mpfk::addf(temp.get_mpf_t(), temp.get_mpf_t(), product_scratch.get_mpf_t());
                     }
                     if (beta == zero) {
                         c[(i - 1) + (j - 1) * ldc] = alpha * temp;

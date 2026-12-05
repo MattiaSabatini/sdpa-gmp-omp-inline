@@ -29,6 +29,7 @@
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-05: new file. Column-parallel Rtrsm for the
    single case the solver uses (Left / Lower / NoTranspose); every other case is handed to the
    serial Rtrsm. Ported from sdpa-dd's mplapack/Rtrsm_omp.cpp (B3). See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
 
 /*  PORT NOTES (sdpa-dd -> sdpa-gmp). Three things are NOT copied from dd:
 
@@ -75,6 +76,7 @@
     of a Right-side call compiles, converges, and returns wrong answers. This file implements
     Left only and refuses anything else, so that distinction cannot be got wrong by accident. */
 
+#include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 #include "mplapack_omp_tuning.h"
 #ifdef _OPENMP
@@ -145,9 +147,8 @@ void Rtrsm_omp(const char *side, const char *uplo, const char *transa, const cha
                     b[(k - 1) + (j - 1) * ldb] = b[(k - 1) + (j - 1) * ldb] / a[(k - 1) + (k - 1) * lda];
                 }
                 for (i = k + 1; i <= m; i = i + 1) {
-                    product_scratch = b[(k - 1) + (j - 1) * ldb];
-                    product_scratch *= a[(i - 1) + (k - 1) * lda];
-                    b[(i - 1) + (j - 1) * ldb] -= product_scratch;
+                    mpfk::mulf(product_scratch.get_mpf_t(), b[(k - 1) + (j - 1) * ldb].get_mpf_t(), a[(i - 1) + (k - 1) * lda].get_mpf_t());
+                    mpfk::subf(b[(i - 1) + (j - 1) * ldb].get_mpf_t(), b[(i - 1) + (j - 1) * ldb].get_mpf_t(), product_scratch.get_mpf_t());
                 }
             }
         }

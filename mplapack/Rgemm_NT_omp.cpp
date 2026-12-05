@@ -31,6 +31,8 @@
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-07-31: zero-skip restored for a future re-enable of its pragmas. See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-03: inner accumulate uses mpf_mul(templ, temp, A) directly, dropping one redundant mpf_set per flop. Bit-neutral: the dropped mpf_set was exact at equal precision. See git log. */
 /* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-08-04: enable the main-loop OpenMP pragma (it shipped commented out, leaving Rpotrf's trailing update and hence the whole Schur Cholesky serial on this fork). See git log. */
+/* MODIFIED from upstream (BSD 2-clause; this file is BSD-licensed MPLAPACK, not GPL -- the original copyright notice above is retained and the change is recorded here), 2026-12-04, sdpa-gmp-omp-inline: the innermost multiply-add calls the inline mpf kernels of mpf_kernels.h, which return what mpf_mul, mpf_add and mpf_sub return. See git log. */
+#include "mpf_kernels.h"
 #include <mpblas_gmp.h>
 #include "mplapack_omp_tuning.h"
 #ifdef _OPENMP
@@ -71,8 +73,8 @@ void Rgemm_NT_omp(mplapackint m, mplapackint n, mplapackint k, mpf_class alpha, 
                 temp = alpha;
                 temp *= B[j + l * ldb];
                 for (i = 0; i < m; i++) {
-                    mpf_mul(templ.get_mpf_t(), temp.get_mpf_t(), A[i + l * lda].get_mpf_t());
-                    C[i + j * ldc] += templ;
+                    mpfk::mulf(templ.get_mpf_t(), temp.get_mpf_t(), A[i + l * lda].get_mpf_t());
+                    mpfk::addf(C[i + j * ldc].get_mpf_t(), C[i + j * ldc].get_mpf_t(), templ.get_mpf_t());
                 }
             }
         }
