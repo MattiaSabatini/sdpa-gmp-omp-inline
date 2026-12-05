@@ -1,0 +1,52 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it as below, together with the
+  works it is built on (listed under references).
+title: "sdpa-gmp-omp-inline: a faster build of the arbitrary-precision SDP solver SDPA-GMP"
+type: software
+authors:
+  - family-names: Nakata
+    given-names: Maho
+  - family-names: Zheng
+    given-names: Zechuan
+  - family-names: Sabatini
+    given-names: Mattia
+    affiliation: "University of Padova"
+version: "v7.1.3-omp.1-inline.1"
+date-released: "2026-12-05"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/MattiaSabatini/sdpa-gmp-omp-inline"
+keywords:
+  - semidefinite programming
+  - SDPA
+  - SDPA-GMP
+  - arbitrary-precision arithmetic
+  - multiple precision
+  - GMP
+  - OpenMP
+references:
+  - type: software
+    title: "sdpa-gmp-omp"
+    authors:
+      - family-names: Zheng
+        given-names: Zechuan
+    commit: "bd0e73b8905b530dbdf3f37e7de2b9db80f72490"
+    repository-code: "https://github.com/Canonical111/sdpa-gmp-omp"
+  - type: software
+    title: "SDPA-GMP"
+    authors:
+      - family-names: Nakata
+        given-names: Maho
+    repository-code: "https://github.com/nakatamaho/sdpa-gmp"
+  - type: conference-paper
+    title: >-
+      A numerical evaluation of highly accurate multiple-precision arithmetic
+      version of semidefinite programming solver: SDPA-GMP, -QD and -DD
+    authors:
+      - family-names: Nakata
+        given-names: Maho
+    conference:
+      name: "2010 IEEE Multi-Conference on Systems and Control"
+    year: 2010
+    start: 29
+    end: 34
