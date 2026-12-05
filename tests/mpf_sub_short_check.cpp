@@ -1,6 +1,6 @@
-/* NEW FILE (GPLv2 or later), 2026-12-05, sdpa-gmp-omp-inline.
-   Distributed under the GNU General Public License, version 2 or (at your option) any later
-   version, like the SDPA sources; see COPYING.
+/* NEW FILE (GPLv3 or later), 2026-12-05, sdpa-gmp-omp-inline.
+   Distributed under the GNU General Public License, version 3 or (at your option) any later
+   version; see LICENSE.
 
    Check mpfk::subf and mpfk::addf against mpf_sub and mpf_add when one operand has prec limbs
    and the other prec + 1 (the form of an addf result without carry minus a product), with

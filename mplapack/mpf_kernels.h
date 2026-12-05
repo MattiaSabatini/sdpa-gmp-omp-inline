@@ -1,4 +1,4 @@
-/* NEW FILE (GPLv2 or later), 2026-12-04, sdpa-gmp-omp-inline.
+/* NEW FILE (GPLv3 or later), 2026-12-04, sdpa-gmp-omp-inline.
 
    Inline mpf_mul, mpf_add and mpf_sub for the small precisions SDPA-GMP uses.
 
@@ -22,11 +22,12 @@
      Copyright 1993-1995, 2001, 2004 Free Software Foundation, Inc. (set.c)
      Copyright 1993-1995, 2001 Free Software Foundation, Inc. (neg.c)
    GMP is distributed under the GNU LGPL version 3 or the GNU General Public License version 2
-   or later; this file uses the latter. It is free software: you can redistribute it and/or
-   modify it under the terms of the GNU General Public License as published by the Free
-   Software Foundation, either version 2 of the License, or (at your option) any later version.
-   It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even
-   the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See COPYING. */
+   or later; this file uses the latter, in version 3. It is free software: you can redistribute
+   it and/or modify it under the terms of the GNU General Public License as published by the
+   Free Software Foundation, either version 3 of the License, or (at your option) any later
+   version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+   without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+   See LICENSE. */
 #ifndef MPF_KERNELS_H
 #define MPF_KERNELS_H
 

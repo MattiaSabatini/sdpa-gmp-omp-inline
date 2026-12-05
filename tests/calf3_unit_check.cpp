@@ -1,6 +1,6 @@
-/* NEW FILE (GPLv2 or later), 2026-12-04, sdpa-gmp-omp-inline.
-   Distributed under the GNU General Public License, version 2 or (at your option) any later
-   version, like the SDPA sources; see COPYING.
+/* NEW FILE (GPLv3 or later), 2026-12-04, sdpa-gmp-omp-inline.
+   Distributed under the GNU General Public License, version 3 or (at your option) any later
+   version; see LICENSE.
 
    Differential test of calF3's +1/-1 shortcut (sdpa_calf3_unit.h) against the original gmpxx
    sequence of products, for coefficients stored in 1, 2 or prec+1 limbs, at several precisions.

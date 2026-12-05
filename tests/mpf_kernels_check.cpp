@@ -1,6 +1,6 @@
-/* NEW FILE (GPLv2 or later), 2026-12-04, sdpa-gmp-omp-inline.
-   Distributed under the GNU General Public License, version 2 or (at your option) any later
-   version, like the SDPA sources; see COPYING.
+/* NEW FILE (GPLv3 or later), 2026-12-04, sdpa-gmp-omp-inline.
+   Distributed under the GNU General Public License, version 3 or (at your option) any later
+   version; see LICENSE.
 
    Check mpfk::mulf/addf/subf against GMP's mpf_mul/mpf_add/mpf_sub: same size, exponent and
    limbs on adversarial operands (near-equal exponents, runs of 0 and ~0 limbs, cancellation,

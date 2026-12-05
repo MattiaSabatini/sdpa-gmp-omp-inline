@@ -1,6 +1,6 @@
-/* NEW FILE (GPLv2 or later), 2026-12-04, sdpa-gmp-omp-inline.
-   Distributed under the GNU General Public License, version 2 or (at your option) any later
-   version, like the SDPA sources; see COPYING.
+/* NEW FILE (GPLv3 or later), 2026-12-04, sdpa-gmp-omp-inline.
+   Distributed under the GNU General Public License, version 3 or (at your option) any later
+   version; see LICENSE.
 
    calF3 shortcut for constraint coefficients equal to +1 or -1, used by Newton::calF3 and
    checked against GMP by tests/calf3_unit_check.cpp. */

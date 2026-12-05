@@ -195,9 +195,24 @@ Why each change leaves the results unchanged, the full tables and the limits:
 
 ## Licence
 
-This repository is distributed under the GNU General Public License, version 2 or (at your
-option) any later version, like the SDPA sources ([COPYING](COPYING)). MPLAPACK (`mplapack/`)
-is under the 2-clause BSD licence, the bundled GMP under the GNU LGPL version 3 or the GNU GPL
-version 2 or later, SPOOLES is in the public domain and the SDPLIB problems are under the GNU
-GPL version 3 ([SDPLIB/LICENSE](SDPLIB/LICENSE)). Every source file changed here carries a dated
-notice, as GPLv2 §2(a) requires.
+This is free software, distributed under the GNU General Public License, version 3 or (at your
+option) any later version ([LICENSE](LICENSE)). It comes with **no warranty**; see the licence
+texts.
+
+| Component | Licence | Where |
+|---|---|---|
+| Files added by this repository: `mplapack/mpf_kernels.h`, `sdpa_calf3_unit.h`, `tests/mpf_kernels_check.cpp`, `tests/mpf_sub_short_check.cpp`, `tests/calf3_unit_check.cpp`, `bench/repro/` | GNU GPL, version 3 or (at your option) any later version | [LICENSE](LICENSE) and each file's header |
+| SDPA sources (`sdpa_*.cpp/.h`) and the other scripts in `bench/` and `tests/` | GNU GPL, version 2 or (at your option) any later version, which allows distribution under version 3 | [COPYING](COPYING) (text of version 2) and each file's header |
+| MPLAPACK (`mplapack/`, except `mpf_kernels.h`) | 2-clause BSD | each file's header |
+| GMP 6.2.1 (bundled source archive, built by `make`) | GNU LGPL version 3, or GNU GPL version 2 or later | `COPYING*` inside `external/gmp/download/gmp-6.2.1.tar.bz2` |
+| SPOOLES 2.2 (bundled source archive) | public domain | inside `external/spooles/download/` |
+| SDPLIB test problems (`SDPLIB/`): test data only, not linked into the solver | GNU GPL version 3 | [SDPLIB/LICENSE](SDPLIB/LICENSE) |
+
+`mplapack/mpf_kernels.h` is derived from GMP 6.2.1 (`mpf/mul.c`, `add.c`, `sub.c`, `set.c`,
+`neg.c`, copyright the Free Software Foundation). GMP allows that code to be used under the GNU
+GPL, version 2 or later; the file uses version 3 or later.
+
+As GPLv2 §2(a) requires, every source file changed here carries a dated notice naming its own
+licence; sdpa-gmp-omp's checker (`bash .github/check_notices.sh .`) verifies this. Copyright in
+the original code stays with the SDPA Project, Maho Nakata and the sdpa-gmp-omp authors. Changes
+to existing files are contributed under the licence of the file they are in.
