@@ -1321,6 +1321,9 @@ jobs:
           g++ -O2 -march=native $I tests/rtrsv_check.cpp mplapack/{Rtrsv,Mlsame,Mxerbla}.o \
             $L/libgmpxx.a $L/libgmp.a -o rtrsv_check
           ./rtrsv_check
+          g++ -O2 -march=native -fopenmp $I tests/rgemm_nt_pair_check.cpp mplapack/Rgemm_NT_omp.o \
+            $L/libgmpxx.a $L/libgmp.a -o rgemm_nt_pair_check
+          ./rgemm_nt_pair_check
           for arch in "-march=native" ""; do
             g++ -O2 $arch $I tests/mpf_kernels_check.cpp $L/libgmp.a -o mpf_kernels_check
             g++ -O2 $arch $I tests/mpf_sub_short_check.cpp $L/libgmp.a -o mpf_sub_short_check
