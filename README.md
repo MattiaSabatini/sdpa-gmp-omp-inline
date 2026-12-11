@@ -147,6 +147,10 @@ result:
 - The remaining hot `gmpxx` loops (sparse inner product, `Raxpy`, `Rdot`, scalar products in
   `Rgemm`, `Rsyrk`, `Rtrsm`) routed through the kernels.
 - The step-length eigenvalues computed one block per thread.
+- Lower-triangular solves with unit stride (`Rtrsv`) reuse one product temporary
+  for forward or backward substitution. The inline multiply and subtract retain
+  the original order; forward substitution keeps the gmpxx expression if the
+  destination precision differs from the temporary's.
 
 Every element keeps the sequence of mpf operations of sdpa-gmp-omp, at the same precision, and
 no sum is split between threads.
@@ -171,7 +175,29 @@ portable build (`--disable-march-native`), the medians, the effect of each commi
 [doc/performance.md](doc/performance.md). sdpa-gmp-omp's own comparison with nakatamaho/sdpa-gmp,
 on machines with up to 128 cores, is in [README.sdpa-gmp-omp.md](README.sdpa-gmp-omp.md).
 
+**Full NPA solve vs. the previous inline build (`563affe5`).** On an Intel
+Core i9-13900K, the 763-variable NPA instance took the following solver-process
+wall times (GCC 9.4, bundled GMP 6.2.1, 200 bits requested, one thread per
+physical performance core). Medians are from three alternating pairs after a
+warm-up pair; model generation is excluded.
+
+| Threads | Previous | Updated | Time saved |
+|---:|---:|---:|---:|
+| 1 | 104.559 s | 103.247 s | 1.25% |
+| 4 | 29.846 s | 28.819 s | 3.44% |
+| 8 | 17.159 s | 16.202 s | 5.57% |
+
+Both solvers reached `pdOPT` in 47 iterations with the same objectives,
+feasibility errors and final-state digest. At four threads, a separate check
+also compared the GMP representations of `xMat`, `yVec` and `zMat` byte for
+byte **after every iteration**: all 47 iterates matched.
+[NPA and SDPLIB control timings](bench/repro/results/rtrsv-full-solves.tsv).
+
 ## Reproducibility
+
+The [triangular-solve regression](tests/rtrsv_check.cpp) compares the GMP
+representation, including low limbs, with independent scalar expressions. It
+covers mixed precisions, both substitution directions and the GMP fallback.
 
 On 9 problems (8 from SDPLIB plus `example1`), at 1, 2 and 4 threads with repeated runs, the
 default build and the portable build give the same final-state digests as the reference,

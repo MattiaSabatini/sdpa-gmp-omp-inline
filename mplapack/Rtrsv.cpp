@@ -27,6 +27,9 @@
  */
 
 #include <mpblas_gmp.h>
+/* MODIFIED from upstream (BSD 2-clause), 2026-12-11: use exact inline GMP
+   operations for the unit-stride lower-triangular solve. */
+#include "mpf_kernels.h"
 
 void Rtrsv(const char *uplo, const char *trans, const char *diag, mplapackint const n, mpf_class *a, mplapackint const lda, mpf_class *x, mplapackint const incx) {
     //
@@ -136,6 +139,7 @@ void Rtrsv(const char *uplo, const char *trans, const char *diag, mplapackint co
             }
         } else {
             if (incx == 1) {
+                mpf_class product;
                 for (j = 1; j <= n; j = j + 1) {
                     if (x[j - 1] != zero) {
                         if (nounit) {
@@ -143,7 +147,13 @@ void Rtrsv(const char *uplo, const char *trans, const char *diag, mplapackint co
                         }
                         temp = x[j - 1];
                         for (i = j + 1; i <= n; i = i + 1) {
-                            x[i - 1] = x[i - 1] - temp * a[(i - 1) + (j - 1) * lda];
+                            // gmpxx evaluates a product temporary at the destination's precision.
+                            if (x[i - 1].get_prec() != product.get_prec()) {
+                                x[i - 1] = x[i - 1] - temp * a[(i - 1) + (j - 1) * lda];
+                                continue;
+                            }
+                            mpfk::mulf(product.get_mpf_t(), temp.get_mpf_t(), a[(i - 1) + (j - 1) * lda].get_mpf_t());
+                            mpfk::subf(x[i - 1].get_mpf_t(), x[i - 1].get_mpf_t(), product.get_mpf_t());
                         }
                     }
                 }
@@ -199,10 +209,12 @@ void Rtrsv(const char *uplo, const char *trans, const char *diag, mplapackint co
             }
         } else {
             if (incx == 1) {
+                mpf_class product;
                 for (j = n; j >= 1; j = j - 1) {
                     temp = x[j - 1];
                     for (i = n; i >= j + 1; i = i - 1) {
-                        temp = temp - a[(i - 1) + (j - 1) * lda] * x[i - 1];
+                        mpfk::mulf(product.get_mpf_t(), a[(i - 1) + (j - 1) * lda].get_mpf_t(), x[i - 1].get_mpf_t());
+                        mpfk::subf(temp.get_mpf_t(), temp.get_mpf_t(), product.get_mpf_t());
                     }
                     if (nounit) {
                         temp = temp / a[(j - 1) + (j - 1) * lda];
