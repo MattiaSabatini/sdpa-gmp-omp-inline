@@ -147,6 +147,10 @@ result:
 - The remaining hot `gmpxx` loops (sparse inner product, `Raxpy`, `Rdot`, scalar products in
   `Rgemm`, `Rsyrk`, `Rtrsm`) routed through the kernels.
 - The step-length eigenvalues computed one block per thread.
+- The NT matrix product used in the Cholesky update processes two output columns
+  together to reuse entries of the left operand. Each column keeps its original
+  GMP reduction order. Small products and panels too narrow for the outer OpenMP
+  team retain the single-column loop.
 - Lower-triangular solves with unit stride (`Rtrsv`) reuse one product temporary
   for forward or backward substitution. The inline multiply and subtract retain
   the original order; forward substitution keeps the gmpxx expression if the
@@ -193,11 +197,33 @@ also compared the GMP representations of `xMat`, `yVec` and `zMat` byte for
 byte **after every iteration**: all 47 iterates matched.
 [NPA and SDPLIB control timings](bench/repro/results/rtrsv-full-solves.tsv).
 
+**Two-column update vs. the previous release (`a371dbc`).** Full solver-process
+times on the same i9-13900K (GMP 6.2.1, 200 bits requested), excluding model
+generation. The table shows medians at four and eight pinned performance cores.
+
+| NPA instance | Threads | Previous | Two-column | Time saved |
+|---|---:|---:|---:|---:|
+| 763 variables, 47 iterations | 4 | 28.844 s | 28.432 s | 1.43% |
+| 763 variables, 47 iterations | 8 | 16.206 s | 15.995 s | 1.30% |
+| 318 variables, 22 iterations | 4 | 1.796 s | 1.778 s | 1.02% |
+| 318 variables, 22 iterations | 8 | 1.157 s | 1.149 s | 0.76% |
+
+The paired update won all three measured comparisons per row on the larger
+instance and all six on the smaller one. On the latter, it saved 0.21% at
+one thread (six comparisons). On `theta1` and `control2` the median changes
+were within 0.11% at one, four and eight threads. This is a modest improvement
+on the measured NPA workloads, not a general speed guarantee. On both NPA
+instances the GMP representations of `xMat`, `yVec` and `zMat` matched the
+previous release byte for byte after every iteration in the trajectory checks.
+
 ## Reproducibility
 
 The [triangular-solve regression](tests/rtrsv_check.cpp) compares the GMP
 representation, including low limbs, with independent scalar expressions. It
 covers mixed precisions, both substitution directions and the GMP fallback.
+The [NT product regression](tests/rgemm_nt_pair_check.cpp) compares output
+limbs and padding with scalar GMP at 200, 512 and 1536 requested bits,
+including odd-width panels, zero coefficients and the single-column fallback.
 
 On 9 problems (8 from SDPLIB plus `example1`), at 1, 2 and 4 threads with repeated runs, the
 default build and the portable build give the same final-state digests as the reference,
